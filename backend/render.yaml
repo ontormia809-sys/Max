@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: max-ai-ultimate-backend
+    runtime: docker
+    plan: free
+    rootDir: backend
+    healthCheckPath: /health
+    autoDeploy: false
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "8080"
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-2.5-flash
+      - key: ELEVENLABS_API_KEY
+        sync: false
+      - key: ELEVENLABS_VOICE_ID
+        sync: false
+      - key: BACKEND_AUTH_TOKEN
+        generateValue: true
+      - key: RATE_LIMIT_MAX_PER_MIN
+        value: "45"

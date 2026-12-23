@@ -1,0 +1,19 @@
+{
+  "name": "max-ai-ultimate-backend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Secure HTTPS proxy backend for MAX AI Ultimate (Gemini + ElevenLabs + Smart Home + Health + Rate Limiting).",
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test tests/backend.test.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "helmet": "^8.0.0",
+    "cors": "^2.8.5"
+  }
+}

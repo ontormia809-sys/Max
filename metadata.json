@@ -1,0 +1,6 @@
+{
+  "name": "MAX AI Ultimate",
+  "description": "Emotionally intelligent multilingual Android AI assistant with 18 core modules, Gemini intelligence, ElevenLabs voice, offline tools, and authorized background services.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

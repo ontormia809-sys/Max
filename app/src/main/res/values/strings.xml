@@ -1,0 +1,6 @@
+<resources>
+    <string name="app_name">MAX AI Ultimate</string>
+    <string name="accessibility_service_description">Optional MAX AI Phone Control helper to perform user-approved scroll, back, home, and navigation actions. Never reads passwords or silently captures screen content.</string>
+    <string name="notif_channel_assistant">MAX AI Background Assistant</string>
+    <string name="notif_channel_reminders">MAX AI Reminders &amp; Check-ins</string>
+</resources>
