@@ -92,8 +92,39 @@ class VoiceEngine(private val context: Context) {
         }
     }
 
-    fun hasDirectElevenLabsKey(): Boolean =
-        BuildConfig.ELEVENLABS_API_KEY.isNotBlank() && !BuildConfig.ELEVENLABS_API_KEY.startsWith("YOUR_")
+    fun hasDefaultVoiceIdConfigured(): Boolean =
+        isSecretConfigured(BuildConfig.ELEVENLABS_VOICE_ID)
+
+    private fun isSecretConfigured(raw: String?): Boolean =
+        !raw.isNullOrBlank() && !raw.startsWith("YOUR_")
+
+    suspend fun checkBackendHealth(baseUrl: String, hasRuntimeToken: Boolean): Result<String> = withContext(Dispatchers.IO) {
+        val normalized = baseUrl.trim().trimEnd('/')
+        if (!normalized.startsWith("https://")) {
+            return@withContext Result.failure(IllegalArgumentException("Backend URL must start with https:// (no trailing slash)."))
+        }
+        try {
+            val req = Request.Builder()
+                .url("$normalized/health")
+                .get()
+                .build()
+            httpClient.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) {
+                    return@withContext Result.failure(IllegalStateException("Backend returned HTTP ${resp.code}"))
+                }
+                val body = resp.body?.string().orEmpty()
+                val json = JSONObject(body)
+                val status = json.optString("status", "unknown")
+                val authReady = json.optBoolean("authConfigured", false)
+                val eleven = json.optBoolean("elevenLabsConfigured", false)
+                val gemini = json.optBoolean("geminiConfigured", false)
+                val tokenFlag = if (hasRuntimeToken) "app token SET" else "app token MISSING"
+                Result.success("status=$status • serverAuth=$authReady • elevenLabs=$eleven • gemini=$gemini • $tokenFlag")
+            }
+        } catch (e: Exception) {
+            Result.failure(IllegalStateException("Unreachable: ${e.localizedMessage ?: "network error"}"))
+        }
+    }
 
     suspend fun speak(
         text: String,
@@ -101,7 +132,8 @@ class VoiceEngine(private val context: Context) {
         emotionStyle: VoiceEmotionStyle,
         speed: Float,
         voiceId: String,
-        backendBaseUrl: String
+        backendBaseUrl: String,
+        backendToken: String?
     ) {
         stopSpeaking()
         _lastError.value = null
@@ -113,33 +145,33 @@ class VoiceEngine(private val context: Context) {
         }
         val normalizedBackend = backendBaseUrl.trim().trimEnd('/')
 
-        // 1. Prefer secure backend proxy if configured
-        if (normalizedBackend.startsWith("https://") && resolvedVoiceId.isNotBlank()) {
-            val audioFile = synthesizeViaBackend(normalizedBackend, cleaned, resolvedVoiceId, emotionStyle, speed)
+        // 1. All ElevenLabs requests go strictly through the authenticated HTTPS backend proxy
+        if (normalizedBackend.startsWith("https://") && resolvedVoiceId.isNotBlank() && !backendToken.isNullOrBlank()) {
+            val audioFile = synthesizeViaBackend(
+                baseUrl = normalizedBackend,
+                backendToken = backendToken,
+                text = cleaned,
+                voiceId = resolvedVoiceId,
+                emotion = emotionStyle,
+                speed = speed
+            )
             if (audioFile != null) {
-                _activeProvider.value = "ElevenLabs (Secure Proxy)"
+                _activeProvider.value = "ElevenLabs (Authenticated Proxy)"
                 playAudioFile(audioFile)
                 return
             }
+        } else if (normalizedBackend.startsWith("https://") && backendToken.isNullOrBlank()) {
+            _lastError.value = "MAX_BACKEND_TOKEN missing; configure it in API Configuration or using device TTS."
         }
 
-        // 2. Prototype direct call only if configured via AI Studio Secrets (BuildConfig) — never logs key
-        if (hasDirectElevenLabsKey() && resolvedVoiceId.isNotBlank()) {
-            val audioFile = synthesizeDirectElevenLabs(cleaned, resolvedVoiceId, emotionStyle, speed)
-            if (audioFile != null) {
-                _activeProvider.value = "ElevenLabs Direct"
-                playAudioFile(audioFile)
-                return
-            }
-        }
-
-        // 3. Always-available offline fallback: Android TextToSpeech
+        // 2. Always-available offline fallback: Android TextToSpeech
         _activeProvider.value = "Android TTS (${language.displayName})"
         speakWithAndroidTts(cleaned, language, speed)
     }
 
     private suspend fun synthesizeViaBackend(
         baseUrl: String,
+        backendToken: String,
         text: String,
         voiceId: String,
         emotion: VoiceEmotionStyle,
@@ -153,15 +185,11 @@ class VoiceEngine(private val context: Context) {
                 put("emotion", emotion.apiKey)
                 put("speed", speed.toDouble())
             }.toString()
-            val backendToken = BuildConfig.MAX_BACKEND_TOKEN
-                .takeUnless { it.isBlank() || it.startsWith("YOUR_") }
-            val reqBuilder = Request.Builder()
+            val req = Request.Builder()
                 .url("$baseUrl/api/v1/voice/speak")
+                .addHeader("Authorization", "Bearer $backendToken")
                 .post(payload.toRequestBody("application/json".toMediaType()))
-            if (backendToken != null) {
-                reqBuilder.addHeader("Authorization", "Bearer $backendToken")
-            }
-            val req = reqBuilder.build()
+                .build()
             httpClient.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) {
                     _lastError.value = "Voice proxy returned HTTP ${resp.code}; using device TTS."
@@ -175,60 +203,6 @@ class VoiceEngine(private val context: Context) {
         } catch (e: Exception) {
             Log.w(TAG, "Voice proxy synthesis failed; falling back to device TTS")
             _lastError.value = "Voice proxy unreachable; using device TTS."
-            null
-        }
-    }
-
-    private suspend fun synthesizeDirectElevenLabs(
-        text: String,
-        voiceId: String,
-        emotion: VoiceEmotionStyle,
-        speed: Float
-    ): File? = withContext(Dispatchers.IO) {
-        _playbackState.value = PlaybackState.SYNTHESIZING
-        try {
-            val voiceSettings = JSONObject().apply {
-                val (stability, style) = when (emotion) {
-                    VoiceEmotionStyle.HAPPY -> 0.35 to 0.65
-                    VoiceEmotionStyle.EXCITED -> 0.28 to 0.75
-                    VoiceEmotionStyle.CALM -> 0.72 to 0.20
-                    VoiceEmotionStyle.GENTLE -> 0.68 to 0.35
-                    VoiceEmotionStyle.CARING -> 0.60 to 0.45
-                    VoiceEmotionStyle.SERIOUS -> 0.78 to 0.15
-                    VoiceEmotionStyle.MOTIVATIONAL -> 0.40 to 0.70
-                }
-                put("stability", stability)
-                put("similarity_boost", 0.78)
-                put("style", style)
-                put("use_speaker_boost", true)
-                put("speed", speed.coerceIn(0.7f, 1.2f).toDouble())
-            }
-            val payload = JSONObject().apply {
-                put("text", text)
-                put("model_id", "eleven_multilingual_v2")
-                put("voice_settings", voiceSettings)
-            }.toString()
-
-            val req = Request.Builder()
-                .url("https://api.elevenlabs.io/v1/text-to-speech/$voiceId")
-                .addHeader("xi-api-key", BuildConfig.ELEVENLABS_API_KEY)
-                .addHeader("Accept", "audio/mpeg")
-                .post(payload.toRequestBody("application/json".toMediaType()))
-                .build()
-
-            httpClient.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) {
-                    _lastError.value = "ElevenLabs HTTP ${resp.code}; using device TTS."
-                    return@withContext null
-                }
-                val bytes = resp.body?.bytes() ?: return@withContext null
-                val out = File(context.cacheDir, "max_voice_${System.currentTimeMillis()}.mp3")
-                out.writeBytes(bytes)
-                out
-            }
-        } catch (_: Exception) {
-            Log.w(TAG, "ElevenLabs direct request failed; falling back to device TTS")
-            _lastError.value = "ElevenLabs unreachable; using device TTS."
             null
         }
     }

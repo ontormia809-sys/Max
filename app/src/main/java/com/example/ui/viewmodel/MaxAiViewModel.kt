@@ -20,6 +20,7 @@ import com.example.data.local.MemoryEntity
 import com.example.data.local.MessageEntity
 import com.example.data.local.NoteEntity
 import com.example.data.local.ReminderEntity
+import com.example.data.local.SecureTokenStore
 import com.example.data.voice.PlaybackState
 import com.example.data.voice.VoiceEngine
 import com.example.domain.model.AppLanguage
@@ -77,6 +78,7 @@ class MaxAiViewModel(application: Application) : AndroidViewModel(application) {
     private val prefsRepo = app.preferences
     private val geminiBrain = GeminiBrain()
     private val voiceEngine = VoiceEngine(application)
+    private val secureTokenStore = SecureTokenStore(application)
     private val toolExecutor = AndroidToolExecutor(application)
     private val networkMonitor = NetworkMonitor(application)
 
@@ -163,6 +165,12 @@ class MaxAiViewModel(application: Application) : AndroidViewModel(application) {
     private val _apiTestState = MutableStateFlow<ApiTestState>(ApiTestState.Idle)
     val apiTestState: StateFlow<ApiTestState> = _apiTestState.asStateFlow()
 
+    private val _backendTestState = MutableStateFlow<ApiTestState>(ApiTestState.Idle)
+    val backendTestState: StateFlow<ApiTestState> = _backendTestState.asStateFlow()
+
+    private val _hasRuntimeBackendToken = MutableStateFlow(secureTokenStore.hasBackendToken())
+    val hasRuntimeBackendToken: StateFlow<Boolean> = _hasRuntimeBackendToken.asStateFlow()
+
     private val _bannerMessage = MutableStateFlow<String?>(null)
     val bannerMessage: StateFlow<String?> = _bannerMessage.asStateFlow()
 
@@ -205,12 +213,32 @@ class MaxAiViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { prefsRepo.setModel(model) }
     }
 
-    fun saveApiConfig(voiceId: String, backendUrl: String, homeAssistantUrl: String) {
+    fun saveApiConfig(
+        voiceId: String,
+        backendUrl: String,
+        homeAssistantUrl: String,
+        backendToken: String = ""
+    ) {
         viewModelScope.launch {
+            if (backendToken.isNotBlank()) {
+                secureTokenStore.saveBackendToken(backendToken)
+                _hasRuntimeBackendToken.value = secureTokenStore.hasBackendToken()
+            }
             prefsRepo.setApiConfig(voiceId, backendUrl, homeAssistantUrl)
-            _bannerMessage.value = "API configuration saved securely."
+            _bannerMessage.value = if (backendToken.isNotBlank()) {
+                "API configuration saved. Backend token encrypted in Android Keystore."
+            } else {
+                "API configuration saved."
+            }
             refreshDiagnostics()
         }
+    }
+
+    fun clearBackendToken() {
+        secureTokenStore.clearBackendToken()
+        _hasRuntimeBackendToken.value = false
+        _bannerMessage.value = "Stored backend token cleared."
+        refreshDiagnostics()
     }
 
     fun setVoiceSpeed(speed: Float) {
@@ -495,7 +523,8 @@ class MaxAiViewModel(application: Application) : AndroidViewModel(application) {
                 emotionStyle = style,
                 speed = prefs.voiceSpeed,
                 voiceId = prefs.elevenLabsVoiceId,
-                backendBaseUrl = prefs.backendBaseUrl
+                backendBaseUrl = prefs.backendBaseUrl,
+                backendToken = secureTokenStore.getBackendToken()
             )
         }
     }
@@ -630,12 +659,36 @@ class MaxAiViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun testBackendConnection(urlOverride: String? = null) {
+        if (!isOnline.value) {
+            _backendTestState.value = ApiTestState.Error("Device is offline.")
+            return
+        }
+        val target = (urlOverride ?: preferences.value.backendBaseUrl).trim()
+        if (target.isBlank()) {
+            _backendTestState.value = ApiTestState.Error("MAX_BACKEND_URL is not configured yet.")
+            return
+        }
+        viewModelScope.launch {
+            _backendTestState.value = ApiTestState.Testing
+            val result = voiceEngine.checkBackendHealth(target, secureTokenStore.hasBackendToken())
+            result.onSuccess { summary ->
+                _backendTestState.value = ApiTestState.Success(summary)
+            }.onFailure { err ->
+                _backendTestState.value = ApiTestState.Error(err.message ?: "Backend verification failed.")
+            }
+        }
+    }
+
     fun clearAllData() {
         viewModelScope.launch {
             repository.deleteAllUserData()
             prefsRepo.clearAll()
+            secureTokenStore.clearBackendToken()
+            _hasRuntimeBackendToken.value = false
             _activeConversationId.value = null
-            _bannerMessage.value = "All local data and preferences cleared."
+            _bannerMessage.value = "All local data, tokens, and preferences cleared."
+            refreshDiagnostics()
         }
     }
 
@@ -648,8 +701,8 @@ class MaxAiViewModel(application: Application) : AndroidViewModel(application) {
             val notifListener = MaxNotificationListenerService.isEnabled(app)
             val accessibility = MaxAccessibilityService.isEnabledInSettings(app)
             val hasBnTts = voiceEngine.hasBengaliTtsVoice()
-            val backendConfigured = preferences.value.backendBaseUrl.isNotBlank()
-            val elevenKeyConfigured = voiceEngine.hasDirectElevenLabsKey()
+            val backendConfigured = preferences.value.backendBaseUrl.trim().startsWith("https://")
+            val tokenConfigured = secureTokenStore.hasBackendToken()
 
             val items = listOf(
                 DiagnosticItem("Android Version", "API ${Build.VERSION.SDK_INT} (${Build.VERSION.RELEASE})", DiagnosticStatus.OK, "Min supported: API 24 (Android 7.0+)"),
@@ -661,10 +714,10 @@ class MaxAiViewModel(application: Application) : AndroidViewModel(application) {
                 DiagnosticItem("Connectivity", if (isOnline.value) "Online" else "Offline Mode", if (isOnline.value) DiagnosticStatus.OK else DiagnosticStatus.WARN),
                 DiagnosticItem("Gemini AI Brain", "Firebase AI Logic (Keyless)", DiagnosticStatus.OK, "Active model: ${preferences.value.selectedModel.modelId}"),
                 DiagnosticItem("ElevenLabs Voice", when {
-                    backendConfigured -> "Proxy Configured"
-                    elevenKeyConfigured -> "Secret Present (Prototype)"
+                    backendConfigured && tokenConfigured -> "Proxy Ready (Key Server-Side)"
+                    backendConfigured -> "Proxy URL Set (Token Missing)"
                     else -> "Android TTS Fallback"
-                }, if (backendConfigured || elevenKeyConfigured) DiagnosticStatus.OK else DiagnosticStatus.INFO, "Keys are never printed in logs"),
+                }, if (backendConfigured && tokenConfigured) DiagnosticStatus.OK else DiagnosticStatus.INFO, "API key lives strictly on Render backend; never in APK"),
                 DiagnosticItem("Bengali TTS Voice", if (hasBnTts) "Available" else "Install in System TTS", if (hasBnTts) DiagnosticStatus.OK else DiagnosticStatus.WARN),
                 DiagnosticItem("Background Service", if (serviceRunning.value) "Running" else "Stopped", if (serviceRunning.value) DiagnosticStatus.OK else DiagnosticStatus.INFO, serviceModeLabel.value),
                 DiagnosticItem("Notification Listener", if (notifListener) "Enabled" else "Not Enabled", if (notifListener) DiagnosticStatus.OK else DiagnosticStatus.INFO),

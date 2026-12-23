@@ -123,6 +123,8 @@ fun MaxAiApp(viewModel: MaxAiViewModel) {
     val serviceModeLabel by viewModel.serviceModeLabel.collectAsStateWithLifecycle()
     val imageGenState by viewModel.imageGenState.collectAsStateWithLifecycle()
     val apiTestState by viewModel.apiTestState.collectAsStateWithLifecycle()
+    val backendTestState by viewModel.backendTestState.collectAsStateWithLifecycle()
+    val hasRuntimeBackendToken by viewModel.hasRuntimeBackendToken.collectAsStateWithLifecycle()
     val diagnostics by viewModel.diagnostics.collectAsStateWithLifecycle()
     val bannerMessage by viewModel.bannerMessage.collectAsStateWithLifecycle()
 
@@ -398,10 +400,14 @@ fun MaxAiApp(viewModel: MaxAiViewModel) {
                         composable(Routes.API_CONFIG) {
                             ApiConfigScreen(
                                 preferences = preferences,
+                                hasRuntimeBackendToken = hasRuntimeBackendToken,
                                 apiTestState = apiTestState,
+                                backendTestState = backendTestState,
                                 onSelectModel = viewModel::setModel,
                                 onSaveConfig = viewModel::saveApiConfig,
+                                onClearBackendToken = viewModel::clearBackendToken,
                                 onTestGemini = viewModel::testGeminiConnection,
+                                onTestBackend = { url -> viewModel.testBackendConnection(url) },
                                 onBack = { navController.popBackStack() }
                             )
                         }

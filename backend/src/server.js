@@ -49,7 +49,14 @@ app.use((req, res, next) => {
 const rateLimitMax = Number(process.env.RATE_LIMIT_MAX_PER_MIN || 45);
 app.use('/api', createRateLimiter({ windowMs: 60_000, maxRequests: rateLimitMax }));
 
-// Public health probe
+// Public root status & health probe (no authentication required)
+app.get('/', (_req, res) => {
+  res.status(200).json({
+    status: 'ok',
+    service: 'MAX AI Ultimate Backend',
+    health: '/health',
+  });
+});
 app.use('/health', healthRouter);
 
 // Authenticated API routes

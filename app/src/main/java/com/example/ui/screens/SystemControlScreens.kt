@@ -38,9 +38,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
-import com.example.BuildConfig
 import com.example.domain.model.AssistantPreferences
 import com.example.domain.model.BackgroundMode
 import com.example.domain.model.GeminiModelOption
@@ -175,15 +176,23 @@ fun BackgroundControlScreen(
 @Composable
 fun ApiConfigScreen(
     preferences: AssistantPreferences,
+    hasRuntimeBackendToken: Boolean,
     apiTestState: ApiTestState,
+    backendTestState: ApiTestState,
     onSelectModel: (GeminiModelOption) -> Unit,
-    onSaveConfig: (String, String, String) -> Unit,
+    onSaveConfig: (String, String, String, String) -> Unit,
+    onClearBackendToken: () -> Unit,
     onTestGemini: () -> Unit,
+    onTestBackend: (String) -> Unit,
     onBack: () -> Unit
 ) {
     var voiceId by remember(preferences.elevenLabsVoiceId) { mutableStateOf(preferences.elevenLabsVoiceId) }
     var backendUrl by remember(preferences.backendBaseUrl) { mutableStateOf(preferences.backendBaseUrl) }
     var homeUrl by remember(preferences.homeAssistantUrl) { mutableStateOf(preferences.homeAssistantUrl) }
+    var backendTokenInput by remember { mutableStateOf("") }
+
+    val hasVoiceId = voiceId.trim().isNotBlank() && !voiceId.trim().startsWith("YOUR_")
+    val hasBackendUrl = backendUrl.trim().startsWith("https://") && !backendUrl.trim().startsWith("YOUR_")
 
     MaxGradientBackground {
         Column(modifier = Modifier.fillMaxSize()) {
@@ -197,6 +206,23 @@ fun ApiConfigScreen(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                item {
+                    GlassCard(modifier = Modifier.fillMaxWidth(), glowing = true) {
+                        Text("Environment Secrets Status (Values Hidden)", style = MaterialTheme.typography.titleMedium, color = NeonCyan)
+                        Spacer(modifier = Modifier.height(6.dp))
+                        SecretStatusRow("MAX_BACKEND_URL", if (hasBackendUrl) "SET" else "MISSING", hasBackendUrl)
+                        SecretStatusRow("MAX_BACKEND_TOKEN", if (hasRuntimeBackendToken) "SET" else "MISSING", hasRuntimeBackendToken)
+                        SecretStatusRow("ELEVENLABS_VOICE_ID", if (hasVoiceId) "SET" else "MISSING", hasVoiceId)
+                        SecretStatusRow("ELEVENLABS_API_KEY", "RENDER ONLY", false)
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            "No ElevenLabs API keys or backend tokens are embedded in this APK. Store ELEVENLABS_API_KEY and BACKEND_AUTH_TOKEN in Render environment variables. Enter your matching MAX_BACKEND_TOKEN below (encrypted in Android Keystore).",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextSecondary
+                        )
+                    }
+                }
+
                 item {
                     GlassCard(modifier = Modifier.fillMaxWidth(), glowing = true) {
                         Text("Gemini AI Brain (Keyless)", style = MaterialTheme.typography.titleMedium, color = NeonCyan)
@@ -233,34 +259,100 @@ fun ApiConfigScreen(
 
                 item {
                     GlassCard(modifier = Modifier.fillMaxWidth()) {
-                        Text("ElevenLabs Voice & Backend Proxy", style = MaterialTheme.typography.titleMedium, color = CyberPurple)
-                        Text(
-                            "Secret Key Status: ${if (BuildConfig.ELEVENLABS_API_KEY.isNotBlank() && !BuildConfig.ELEVENLABS_API_KEY.startsWith("YOUR_")) "Present (hidden)" else "Server-side only (recommended)"}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = TextSecondary
-                        )
+                        Text("ElevenLabs Voice & Render Backend Proxy", style = MaterialTheme.typography.titleMedium, color = CyberPurple)
                         Spacer(modifier = Modifier.height(8.dp))
-                        OutlinedTextField(value = backendUrl, onValueChange = { backendUrl = it }, label = { Text("HTTPS Backend Proxy URL") }, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(
+                            value = backendUrl,
+                            onValueChange = { backendUrl = it },
+                            label = { Text("MAX_BACKEND_URL (https://...)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth().testTag("backend_url_input")
+                        )
                         Spacer(modifier = Modifier.height(6.dp))
-                        OutlinedTextField(value = voiceId, onValueChange = { voiceId = it }, label = { Text("ElevenLabs Voice ID") }, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(
+                            value = backendTokenInput,
+                            onValueChange = { backendTokenInput = it },
+                            label = {
+                                Text(
+                                    if (hasRuntimeBackendToken) {
+                                        "MAX_BACKEND_TOKEN (leave blank to keep stored)"
+                                    } else {
+                                        "MAX_BACKEND_TOKEN (Keystore-encrypted)"
+                                    }
+                                )
+                            },
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            modifier = Modifier.fillMaxWidth().testTag("backend_token_input")
+                        )
                         Spacer(modifier = Modifier.height(6.dp))
-                        OutlinedTextField(value = homeUrl, onValueChange = { homeUrl = it }, label = { Text("Home Assistant URL (Optional)") }, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(
+                            value = voiceId,
+                            onValueChange = { voiceId = it },
+                            label = { Text("ELEVENLABS_VOICE_ID") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth().testTag("voice_id_input")
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        OutlinedTextField(
+                            value = homeUrl,
+                            onValueChange = { homeUrl = it },
+                            label = { Text("Home Assistant URL (Optional)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth().testTag("home_assistant_url_input")
+                        )
                         Spacer(modifier = Modifier.height(10.dp))
-                        Button(
-                            onClick = { onSaveConfig(voiceId, backendUrl, homeUrl) },
-                            colors = ButtonDefaults.buttonColors(containerColor = CyberPurple, contentColor = TextPrimary)
-                        ) { Text("Save Configuration") }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = {
+                                    onSaveConfig(voiceId, backendUrl, homeUrl, backendTokenInput)
+                                    backendTokenInput = ""
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = CyberPurple, contentColor = TextPrimary),
+                                modifier = Modifier.weight(1f).testTag("save_api_config_button")
+                            ) { Text("Save") }
+                            OutlinedButton(
+                                onClick = { onTestBackend(backendUrl) },
+                                enabled = backendTestState !is ApiTestState.Testing,
+                                modifier = Modifier.weight(1f).testTag("verify_backend_button")
+                            ) { Text(if (backendTestState is ApiTestState.Testing) "Checking..." else "Verify Backend", color = NeonCyan) }
+                        }
+                        if (hasRuntimeBackendToken) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            OutlinedButton(
+                                onClick = onClearBackendToken,
+                                modifier = Modifier.fillMaxWidth().testTag("clear_backend_token_button")
+                            ) { Text("Clear Stored Backend Token", color = StatusError) }
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        when (backendTestState) {
+                            is ApiTestState.Success -> Text("OK: ${backendTestState.message}", style = MaterialTheme.typography.bodySmall, color = StatusOnline)
+                            is ApiTestState.Error -> Text("Error: ${backendTestState.message}", style = MaterialTheme.typography.bodySmall, color = StatusError)
+                            else -> Unit
+                        }
                     }
                 }
 
                 item {
                     GlassCard(modifier = Modifier.fillMaxWidth()) {
                         Text("Rate Limiting & Secret Protection", style = MaterialTheme.typography.titleSmall, color = TextPrimary)
-                        Text("• Client rate limit: 20 Gemini requests / minute\n• Backend proxy enforces 45 req/min + Helmet + timing-safe Bearer auth\n• Private keys are never printed to logcat", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                        Text("• All ElevenLabs calls route strictly through the authenticated HTTPS proxy\n• Runtime MAX_BACKEND_TOKEN is AES-256-GCM encrypted in Android Keystore\n• Client limit: 20 Gemini req/min; backend enforces 45 req/min + Helmet + timing-safe Bearer auth\n• Private keys and tokens are never embedded in the APK or printed to logcat", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SecretStatusRow(name: String, badge: String, active: Boolean) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(name, style = MaterialTheme.typography.labelMedium, color = TextPrimary)
+        StatusPill(label = badge, active = active)
     }
 }
 
