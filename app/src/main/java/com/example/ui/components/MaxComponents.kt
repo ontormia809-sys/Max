@@ -78,20 +78,78 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 @Composable
-fun MaxGradientBackground(content: @Composable () -> Unit) {
+fun MaxGradientBackground(showGrid: Boolean = true, content: @Composable () -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
                     colors = listOf(
-                        Color(0xFF060B1E),
+                        Color(0xFF050A1B),
                         MaxVoid,
-                        Color(0xFF080A1A)
+                        Color(0xFF070A1C)
                     )
                 )
             )
     ) {
+        if (showGrid) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                // Multi-layered ambient cosmic aurora
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(NeonCyan.copy(alpha = 0.13f), ElectricBlue.copy(alpha = 0.06f), Color.Transparent),
+                        center = Offset(size.width * 0.5f, size.height * 0.18f),
+                        radius = size.width * 0.92f
+                    ),
+                    radius = size.width * 0.92f,
+                    center = Offset(size.width * 0.5f, size.height * 0.18f)
+                )
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(CyberPurple.copy(alpha = 0.12f), CyberMagenta.copy(alpha = 0.04f), Color.Transparent),
+                        center = Offset(size.width * 0.86f, size.height * 0.52f),
+                        radius = size.width * 0.78f
+                    ),
+                    radius = size.width * 0.78f,
+                    center = Offset(size.width * 0.86f, size.height * 0.52f)
+                )
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(ElectricBlue.copy(alpha = 0.09f), Color.Transparent),
+                        center = Offset(size.width * 0.10f, size.height * 0.82f),
+                        radius = size.width * 0.70f
+                    ),
+                    radius = size.width * 0.70f,
+                    center = Offset(size.width * 0.10f, size.height * 0.82f)
+                )
+                // Ultra-fine precision HUD grid
+                val step = 40.dp.toPx()
+                val gridColor = NeonCyan.copy(alpha = 0.028f)
+                var x = 0f
+                while (x <= size.width) {
+                    drawLine(gridColor, Offset(x, 0f), Offset(x, size.height), strokeWidth = 1f)
+                    x += step
+                }
+                var y = 0f
+                while (y <= size.height) {
+                    drawLine(gridColor, Offset(0f, y), Offset(size.width, y), strokeWidth = 1f)
+                    y += step
+                }
+                // Deterministic subtle starlight accents (zero allocation jitter)
+                val starCoords = listOf(
+                    0.12f to 0.09f, 0.84f to 0.07f, 0.27f to 0.22f, 0.73f to 0.28f,
+                    0.08f to 0.41f, 0.91f to 0.36f, 0.19f to 0.58f, 0.81f to 0.68f,
+                    0.44f to 0.06f, 0.62f to 0.14f, 0.33f to 0.76f, 0.69f to 0.88f
+                )
+                starCoords.forEachIndexed { idx, (fx, fy) ->
+                    drawCircle(
+                        color = if (idx % 2 == 0) NeonCyan.copy(alpha = 0.30f) else CyberPurple.copy(alpha = 0.28f),
+                        radius = if (idx % 3 == 0) 2.2f else 1.4f,
+                        center = Offset(size.width * fx, size.height * fy)
+                    )
+                }
+            }
+        }
         content()
     }
 }
@@ -104,14 +162,20 @@ fun GlassCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val borderBrush = if (glowing) {
-        Brush.linearGradient(listOf(NeonCyan.copy(alpha = 0.7f), CyberPurple.copy(alpha = 0.55f)))
+        Brush.linearGradient(listOf(NeonCyan.copy(alpha = 0.75f), ElectricBlue.copy(alpha = 0.45f), CyberPurple.copy(alpha = 0.65f)))
     } else {
-        Brush.linearGradient(listOf(MaxBorderSubtle, MaxBorderSubtle))
+        Brush.linearGradient(listOf(MaxBorderSubtle, NeonCyan.copy(alpha = 0.08f), MaxBorderSubtle))
     }
     val shape = RoundedCornerShape(20.dp)
+    val surfaceBrush = Brush.verticalGradient(
+        colors = listOf(
+            Color(0xD9141E3B),
+            MaxSurfaceGlass
+        )
+    )
     val baseModifier = modifier
         .clip(shape)
-        .background(MaxSurfaceGlass)
+        .background(surfaceBrush)
         .border(BorderStroke(1.dp, borderBrush), shape)
         .let { if (onClick != null) it.clickable(onClick = onClick) else it }
 
@@ -366,20 +430,33 @@ fun AssistantComposerBar(
     hasAttachment: Boolean,
     modifier: Modifier = Modifier
 ) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        color = MaxDeepNavy.copy(alpha = 0.96f),
-        shape = RoundedCornerShape(24.dp),
-        border = BorderStroke(1.dp, if (isListening) CyberMagenta else MaxBorderGlow)
+    val readyToSend = !isGenerating && (value.isNotBlank() || hasAttachment)
+    val rimBrush = if (isListening) {
+        Brush.linearGradient(listOf(CyberMagenta, CyberPurple, CyberMagenta))
+    } else {
+        Brush.linearGradient(listOf(NeonCyan.copy(alpha = 0.7f), ElectricBlue.copy(alpha = 0.45f), CyberPurple.copy(alpha = 0.65f)))
+    }
+    val shape = RoundedCornerShape(28.dp)
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(Color(0xE6111B36), MaxDeepNavy.copy(alpha = 0.96f))
+                )
+            )
+            .border(BorderStroke(1.2.dp, rimBrush), shape)
     ) {
-        Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
             OutlinedTextField(
                 value = value,
                 onValueChange = onValueChange,
                 placeholder = {
                     Text(
                         if (isListening) "Listening..." else "Ask in বাংলা, English, or हिन्दी...",
-                        color = TextSecondary.copy(alpha = 0.7f),
+                        color = TextSecondary.copy(alpha = 0.72f),
                         style = MaterialTheme.typography.bodyMedium
                     )
                 },
@@ -427,16 +504,26 @@ fun AssistantComposerBar(
                 }
                 Surface(
                     onClick = onSend,
-                    enabled = !isGenerating && (value.isNotBlank() || hasAttachment),
+                    enabled = readyToSend,
                     shape = CircleShape,
-                    color = if (value.isNotBlank() || hasAttachment) NeonCyan else MaxBorderSubtle,
-                    modifier = Modifier.testTag("send_button")
+                    color = Color.Transparent,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (readyToSend) {
+                                Brush.linearGradient(listOf(NeonCyan, ElectricBlue))
+                            } else {
+                                Brush.linearGradient(listOf(MaxBorderSubtle, MaxBorderSubtle))
+                            }
+                        )
+                        .testTag("send_button")
                 ) {
-                    Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.Send,
                             contentDescription = "Send message",
-                            tint = if (value.isNotBlank() || hasAttachment) MaxVoid else TextSecondary,
+                            tint = if (readyToSend) MaxVoid else TextSecondary,
                             modifier = Modifier.size(20.dp)
                         )
                     }

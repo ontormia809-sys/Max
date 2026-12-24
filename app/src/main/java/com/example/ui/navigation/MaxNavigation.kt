@@ -109,6 +109,7 @@ fun MaxAiApp(viewModel: MaxAiViewModel) {
     val notes by viewModel.notes.collectAsStateWithLifecycle()
     val reminders by viewModel.reminders.collectAsStateWithLifecycle()
     val macros by viewModel.macros.collectAsStateWithLifecycle()
+    val notifications by viewModel.notifications.collectAsStateWithLifecycle()
     val isGenerating by viewModel.isGenerating.collectAsStateWithLifecycle()
     val streamingReply by viewModel.streamingReply.collectAsStateWithLifecycle()
     val chatError by viewModel.chatError.collectAsStateWithLifecycle()
@@ -347,6 +348,7 @@ fun MaxAiApp(viewModel: MaxAiViewModel) {
                                 notes = notes,
                                 reminders = reminders,
                                 macros = macros,
+                                notifications = notifications,
                                 imageGenState = imageGenState,
                                 onRunTool = viewModel::runDirectTool,
                                 onAddNote = { t, b -> viewModel.addNote(t, b) },
@@ -354,9 +356,22 @@ fun MaxAiApp(viewModel: MaxAiViewModel) {
                                 onAddReminder = { t, m, mins -> viewModel.addReminder(t, m, mins, false) },
                                 onDeleteReminder = viewModel::deleteReminder,
                                 onAddMacro = { n, tr, s -> viewModel.addMacro(n, tr, s, "custom") },
+                                onRunMacro = viewModel::runMacro,
                                 onDeleteMacro = viewModel::deleteMacro,
                                 onExportPdf = viewModel::exportPdf,
+                                onExportWord = viewModel::exportWordDoc,
+                                onExportExcel = viewModel::exportExcelCsv,
+                                onExportSlides = viewModel::exportSlidesHtml,
                                 onExportHtml = { name, html -> viewModel.exportText(name, html, "text/html") },
+                                onReadNotificationsAloud = viewModel::readNotificationsAloud,
+                                onReadScreenToChat = {
+                                    viewModel.readScreenToChat()
+                                    navController.navigate(Routes.CHAT)
+                                },
+                                onSleepMaxAi = viewModel::sleepMaxAi,
+                                onAttachCameraBitmap = viewModel::attachBitmap,
+                                onAttachPhotoUri = viewModel::attachImageFromUri,
+                                onOpenPersonalities = { navController.navigate(Routes.PERSONALITIES) },
                                 onGenerateImage = viewModel::generateAiImage,
                                 onSendPromptToChat = { prompt ->
                                     viewModel.sendMessage(prompt)

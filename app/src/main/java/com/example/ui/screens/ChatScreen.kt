@@ -236,15 +236,18 @@ fun ChatScreen(
                                     val displayEmotion = msg.userCorrectedEmotion ?: msg.emotionTag
                                     if (!displayEmotion.isNullOrBlank()) {
                                         Surface(
-                                            modifier = Modifier.clickable {
-                                                if (isUser) correctionTargetId = msg.id
-                                            },
+                                            modifier = Modifier
+                                                .let {
+                                                    if (isUser) {
+                                                        it.clickable { correctionTargetId = msg.id }
+                                                    } else it
+                                                },
                                             color = CyberPurple.copy(alpha = 0.18f),
                                             shape = RoundedCornerShape(8.dp)
                                         ) {
                                             Text(
                                                 if (isUser) "Tone: $displayEmotion • Tap to edit" else displayEmotion,
-                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = TextSecondary
                                             )

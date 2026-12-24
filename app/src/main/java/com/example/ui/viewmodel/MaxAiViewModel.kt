@@ -328,6 +328,15 @@ class MaxAiViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun attachBitmap(bitmap: Bitmap) {
+        val maxDim = 1024
+        val scale = minOf(maxDim.toFloat() / bitmap.width, maxDim.toFloat() / bitmap.height, 1f)
+        _attachedImage.value = if (scale < 1f) {
+            Bitmap.createScaledBitmap(bitmap, (bitmap.width * scale).toInt(), (bitmap.height * scale).toInt(), true)
+        } else bitmap
+        _bannerMessage.value = "Captured image attached for Gemini Vision."
+    }
+
     fun clearAttachedImage() {
         _attachedImage.value = null
     }
@@ -380,15 +389,91 @@ class MaxAiViewModel(application: Application) : AndroidViewModel(application) {
             // 1. Check validated local/offline command routing first
             val localAction = CommandRouter.routeOfflineCommand(effectivePrompt)
             if (localAction != null) {
-                if (localAction.toolId == "read_notifications") {
-                    val items = notifications.value.take(5)
-                    val summary = if (items.isEmpty()) {
-                        "No captured notifications yet. Enable Notification Access in Permission Center to let MAX AI summarize alerts."
-                    } else {
-                        "Recent notifications:\n" + items.joinToString("\n") { "• ${it.appLabel}: ${it.title} — ${it.text}" }
+                when (localAction.toolId) {
+                    "read_notifications" -> {
+                        val items = notifications.value.take(5)
+                        val summary = if (items.isEmpty()) {
+                            "No captured notifications yet. Enable Notification Access in Permission Center to let MAX AI summarize alerts."
+                        } else {
+                            "Recent notifications:\n" + items.joinToString("\n") { "• ${it.appLabel}: ${it.title} — ${it.text}" }
+                        }
+                        repository.addMessage(convId, "assistant", summary, toolSummary = "Notifications Module", isOffline = true)
+                        if (prefs.interactionMode != InteractionMode.TEXT_ONLY && items.isNotEmpty()) {
+                            speakText(summary, EmotionSignal.NEUTRAL)
+                        }
+                        return@launch
                     }
-                    repository.addMessage(convId, "assistant", summary, toolSummary = "Notifications Module", isOffline = true)
-                    return@launch
+                    "sleep_mode" -> {
+                        sleepMaxAi()
+                        repository.addMessage(
+                            convId,
+                            "assistant",
+                            "Going to sleep now. Voice playback and listening stopped. Tap the mic anytime to wake me.",
+                            toolSummary = "Sleep Mode",
+                            isOffline = true
+                        )
+                        return@launch
+                    }
+                    "remember_fact" -> {
+                        val fact = localAction.parameter.trim()
+                        repository.addMemory("preference", fact.take(36), fact)
+                        repository.addMessage(
+                            convId,
+                            "assistant",
+                            "Saved to your local long-term memory: \"$fact\"",
+                            toolSummary = "Memory Saved",
+                            isOffline = true
+                        )
+                        return@launch
+                    }
+                    "read_screen" -> {
+                        val screenText = MaxAccessibilityService.readVisibleScreenText()
+                        if (screenText.isBlank()) {
+                            val enabled = MaxAccessibilityService.isEnabledInSettings(app)
+                            val msg = if (enabled) {
+                                "No readable text found on the active screen right now."
+                            } else {
+                                "Enable MAX AI Phone Control in Accessibility Settings to read what's on your screen."
+                            }
+                            repository.addMessage(convId, "assistant", msg, toolSummary = "Screen Reader", isOffline = true)
+                            return@launch
+                        }
+                        if (!isOnline.value) {
+                            repository.addMessage(convId, "assistant", "Visible screen text:\n$screenText", toolSummary = "Screen Reader", isOffline = true)
+                            return@launch
+                        }
+                        // Fall through to Gemini with screen context attached
+                        _isGenerating.value = true
+                        _streamingReply.value = ""
+                        try {
+                            val systemPrompt = EmotionEngine.buildSystemInstruction(
+                                profile = prefs.emotionalProfile,
+                                language = detectedLang,
+                                emotionHint = detectedEmotion,
+                                memories = emptyList(),
+                                isCompanionMode = false
+                            )
+                            val fullReply = geminiBrain.streamChat(
+                                modelOption = prefs.selectedModel,
+                                systemInstruction = systemPrompt,
+                                history = existingMessages,
+                                userMessage = "Summarize and answer the user's request based on this active screen text:\n$screenText\n\nUser request: $effectivePrompt",
+                                attachedImage = image,
+                                onPartial = { partial -> _streamingReply.value = partial }
+                            )
+                            if (fullReply.isNotBlank()) {
+                                repository.addMessage(convId, "assistant", fullReply.trim(), toolSummary = "Screen + AI Vision")
+                            }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            _chatError.value = e.localizedMessage ?: "Failed to analyze screen text."
+                        } finally {
+                            _isGenerating.value = false
+                            _streamingReply.value = ""
+                        }
+                        return@launch
+                    }
                 }
 
                 if (localAction.requiresConfirmation) {
@@ -548,8 +633,59 @@ class MaxAiViewModel(application: Application) : AndroidViewModel(application) {
         _bannerMessage.value = res.message
     }
 
+    fun sleepMaxAi() {
+        voiceEngine.stopListening()
+        voiceEngine.stopSpeaking()
+        if (serviceRunning.value) {
+            MaxAssistantForegroundService.stop(app)
+        }
+        _bannerMessage.value = "MAX AI is sleeping. Voice & listening stopped."
+    }
+
+    fun readNotificationsAloud() {
+        val items = notifications.value.take(5)
+        if (items.isEmpty()) {
+            _bannerMessage.value = "No captured notifications yet. Enable Notification Access first."
+            return
+        }
+        val speech = items.joinToString(". ") { "${it.appLabel}: ${it.title}. ${it.text}" }
+        speakText("You have ${items.size} recent notifications. $speech", EmotionSignal.NEUTRAL)
+        _bannerMessage.value = "Reading ${items.size} notifications aloud."
+    }
+
+    fun runMacro(macro: MacroEntity) {
+        val battery = CompatibilityHelper.getBatteryPercent(app)
+        val batteryMsg = if (battery >= 0) "Battery $battery%" else "Battery checked"
+        val stepsText = macro.stepsSummary.ifBlank { "Routine triggered" }
+        _bannerMessage.value = "Running \"${macro.name}\": $batteryMsg • $stepsText"
+        val pendingCount = reminders.value.count { !it.isCompleted }
+        val briefing = "Running ${macro.name}. $batteryMsg. You have $pendingCount active reminders."
+        if (preferences.value.interactionMode != InteractionMode.TEXT_ONLY) {
+            speakText(briefing, EmotionSignal.MOTIVATED)
+        }
+    }
+
+    fun readScreenToChat() {
+        sendMessage("What's on my screen?")
+    }
+
     fun exportPdf(title: String, body: String) {
         val res = toolExecutor.exportAndSharePdf(title, body)
+        _bannerMessage.value = res.message
+    }
+
+    fun exportWordDoc(title: String, body: String) {
+        val res = toolExecutor.exportAndShareWordDoc(title, body)
+        _bannerMessage.value = res.message
+    }
+
+    fun exportExcelCsv(title: String, body: String) {
+        val res = toolExecutor.exportAndShareExcelCsv(title, body)
+        _bannerMessage.value = res.message
+    }
+
+    fun exportSlidesHtml(title: String, body: String) {
+        val res = toolExecutor.exportAndShareSlidesHtml(title, body)
         _bannerMessage.value = res.message
     }
 

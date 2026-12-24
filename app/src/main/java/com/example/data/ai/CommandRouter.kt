@@ -17,12 +17,149 @@ object CommandRouter {
         "youtube" to "com.google.android.youtube",
         "ইউটিউব" to "com.google.android.youtube",
         "spotify" to "com.spotify.music",
-        "স্পটিফাই" to "com.spotify.music"
+        "স্পটিফাই" to "com.spotify.music",
+        "maps" to "com.google.android.apps.maps",
+        "ম্যাপস" to "com.google.android.apps.maps",
+        "camera" to "com.android.camera",
+        "ক্যামেরা" to "com.android.camera"
     )
 
     fun routeOfflineCommand(rawInput: String): PendingToolAction? {
         val text = rawInput.trim()
         val lower = text.lowercase()
+
+        // Sleep mode / stop voice assistant
+        if (lower in listOf("go to sleep", "sleep max", "max sleep", "stop listening", "quiet now") ||
+            lower.contains("ঘুমাও") || lower.contains("চুপ করো")
+        ) {
+            return PendingToolAction(
+                toolId = "sleep_mode",
+                title = "Send Max AI to Sleep",
+                description = "Stops voice playback, microphone listening, and background assistant",
+                requiresConfirmation = false
+            )
+        }
+
+        // Remember long-term fact
+        if (lower.startsWith("remember ") || lower.startsWith("মনে রাখো ") || lower.startsWith("মনে রেখো ")) {
+            val fact = text
+                .replace(Regex("(?i)^remember\\s+(that\\s+)?"), "")
+                .replace("মনে রাখো", "")
+                .replace("মনে রেখো", "")
+                .trim()
+            if (fact.isNotBlank()) {
+                return PendingToolAction(
+                    toolId = "remember_fact",
+                    title = "Save to Memory",
+                    description = "Save \"$fact\" to local long-term memory",
+                    parameter = fact,
+                    requiresConfirmation = false
+                )
+            }
+        }
+
+        // Screen reading ("What's on my screen?")
+        if (lower.contains("on my screen") || lower.contains("read my screen") || lower.contains("read screen") ||
+            lower.contains("স্ক্রিনে কী") || lower.contains("স্ক্রিন পড়ো") || lower.contains("স্ক্রিন পড়ো")
+        ) {
+            return PendingToolAction(
+                toolId = "read_screen",
+                title = "Read Active Screen",
+                description = "Reads visible text via enabled Accessibility Phone Control",
+                requiresConfirmation = false
+            )
+        }
+
+        // Lock screen
+        if (lower.contains("lock phone") || lower.contains("lock screen") || lower.contains("lock the phone") ||
+            lower.contains("ফোন লক") || lower.contains("স্ক্রিন লক")
+        ) {
+            return PendingToolAction(
+                toolId = "lock_screen",
+                title = "Lock Screen",
+                description = "Locks the device via Accessibility (Android 9+)",
+                requiresConfirmation = true
+            )
+        }
+
+        // Silent / Vibrate / Normal mode
+        if (lower.contains("silent") || lower.contains("সাইলেন্ট") || lower.contains("साइलेंट")) {
+            return PendingToolAction(
+                toolId = "ringer_mode",
+                title = "Set Silent Mode",
+                description = "Switches phone ringer to Silent (may require DND permission)",
+                parameter = "silent",
+                requiresConfirmation = false
+            )
+        }
+        if (lower.contains("vibrate mode") || lower.contains("ভাইব্রেট মোড")) {
+            return PendingToolAction(
+                toolId = "ringer_mode",
+                title = "Set Vibrate Mode",
+                description = "Switches phone ringer to Vibrate",
+                parameter = "vibrate",
+                requiresConfirmation = false
+            )
+        }
+        if (lower.contains("ring mode") || lower.contains("unmute phone") || lower.contains("normal mode")) {
+            return PendingToolAction(
+                toolId = "ringer_mode",
+                title = "Set Normal Ringer",
+                description = "Restores phone ringer volume mode",
+                parameter = "normal",
+                requiresConfirmation = false
+            )
+        }
+
+        // Volume controls
+        if (lower.contains("volume up") || lower.contains("increase volume") || lower.contains("ভলিউম বাড়াও") || lower.contains("আওয়াজ বাড়াও")) {
+            return PendingToolAction(
+                toolId = "volume_control",
+                title = "Increase Volume",
+                description = "Raises media volume one step",
+                parameter = "up",
+                requiresConfirmation = false
+            )
+        }
+        if (lower.contains("volume down") || lower.contains("decrease volume") || lower.contains("lower volume") || lower.contains("ভলিউম কমাও") || lower.contains("আওয়াজ কমাও")) {
+            return PendingToolAction(
+                toolId = "volume_control",
+                title = "Decrease Volume",
+                description = "Lowers media volume one step",
+                parameter = "down",
+                requiresConfirmation = false
+            )
+        }
+        if (lower.contains("mute") && !lower.contains("unmute")) {
+            return PendingToolAction(
+                toolId = "volume_control",
+                title = "Mute Media Volume",
+                description = "Mutes media playback volume",
+                parameter = "mute",
+                requiresConfirmation = false
+            )
+        }
+
+        // Brightness settings
+        if (lower.contains("brightness") || lower.contains("ব্রাইটনেস") || lower.contains("আলো কমাও") || lower.contains("আলো বাড়াও")) {
+            return PendingToolAction(
+                toolId = "open_settings",
+                title = "Brightness Settings",
+                description = "Opens Android Display & Brightness controls",
+                parameter = "brightness",
+                requiresConfirmation = false
+            )
+        }
+
+        // Battery status
+        if (lower.contains("battery") || lower.contains("ব্যাটারি")) {
+            return PendingToolAction(
+                toolId = "battery_status",
+                title = "Check Battery",
+                description = "Reads current device battery percentage",
+                requiresConfirmation = false
+            )
+        }
 
         // Flashlight ON / OFF
         if ((lower.contains("flashlight") || lower.contains("torch") || lower.contains("টর্চ") || lower.contains("ফ্ল্যাশলাইট")) &&
@@ -52,7 +189,7 @@ object CommandRouter {
                 .replace(Regex("(?i)^call\\s+"), "")
                 .replace("কল করো", "")
                 .replace("ফোন করো", "")
-                .replace("কॉल", "")
+                .replace("कॉल", "")
                 .trim()
                 .ifBlank { "Contact" }
             return PendingToolAction(
@@ -64,12 +201,16 @@ object CommandRouter {
             )
         }
 
-        // WhatsApp
+        // WhatsApp (supports both "WhatsApp Riya: good morning" and "WhatsApp Riya good morning")
         if (lower.startsWith("whatsapp ") || lower.contains("হোয়াটসঅ্যাপ") || lower.contains("হোয়াটসঅ্যাপ")) {
             val rest = text.replace(Regex("(?i)^whatsapp\\s+"), "").trim()
-            val parts = rest.split(" ", limit = 2)
-            val recipient = parts.getOrNull(0).orEmpty().ifBlank { "Contact" }
-            val body = parts.getOrNull(1).orEmpty()
+            val (recipient, body) = if (rest.contains(":")) {
+                val p = rest.split(":", limit = 2)
+                p[0].trim().ifBlank { "Contact" } to p.getOrNull(1).orEmpty().trim()
+            } else {
+                val p = rest.split(" ", limit = 2)
+                p.getOrNull(0).orEmpty().ifBlank { "Contact" } to p.getOrNull(1).orEmpty().trim()
+            }
             return PendingToolAction(
                 toolId = "whatsapp_compose",
                 title = "WhatsApp to $recipient",
@@ -127,6 +268,37 @@ object CommandRouter {
             )
         }
 
+        // Media playback controls
+        if (lower in listOf("pause music", "pause song", "stop music")) {
+            return PendingToolAction("media_control", "Pause Media", "Sends media pause key event", "play_pause", requiresConfirmation = false)
+        }
+        if (lower in listOf("next song", "skip song", "next track")) {
+            return PendingToolAction("media_control", "Next Track", "Skips to next media track", "next", requiresConfirmation = false)
+        }
+        if (lower in listOf("previous song", "prev track", "last song")) {
+            return PendingToolAction("media_control", "Previous Track", "Returns to previous media track", "prev", requiresConfirmation = false)
+        }
+
+        // Music / Video search (Spotify or YouTube)
+        if (lower.startsWith("play ") || lower.contains("গান চালাও") || lower.contains("মিউজিক চালাও")) {
+            val useSpotify = lower.contains("spotify") || lower.contains("স্পটিফাই")
+            val query = text
+                .replace(Regex("(?i)^play\\s+"), "")
+                .replace(Regex("(?i)\\bon\\s+(spotify|youtube)\\b"), "")
+                .replace("গান চালাও", "")
+                .replace("মিউজিক চালাও", "")
+                .trim()
+                .ifBlank { "relaxing music" }
+            return PendingToolAction(
+                toolId = "play_media",
+                title = "Play \"$query\" on ${if (useSpotify) "Spotify" else "YouTube"}",
+                description = "Opens ${if (useSpotify) "Spotify" else "YouTube"} search",
+                parameter = query,
+                secondaryParam = if (useSpotify) "spotify" else "youtube",
+                requiresConfirmation = false
+            )
+        }
+
         // Navigation / Maps
         if (lower.startsWith("navigate to ") || lower.contains("directions to ") || lower.contains("ম্যাপে দেখাও") || lower.contains("রাস্তা দেখাও")) {
             val place = text
@@ -144,21 +316,12 @@ object CommandRouter {
             )
         }
 
-        // Music / Video
-        if (lower.startsWith("play ") || lower.contains("গান চালাও") || lower.contains("মিউজিক চালাও")) {
-            val query = text
-                .replace(Regex("(?i)^play\\s+"), "")
-                .replace("গান চালাও", "")
-                .replace("মিউজিক চালাও", "")
-                .trim()
-                .ifBlank { "relaxing music" }
-            return PendingToolAction(
-                toolId = "play_media",
-                title = "Search & Play \"$query\"",
-                description = "Opens YouTube or Spotify search",
-                parameter = query,
-                requiresConfirmation = false
-            )
+        // Scroll control
+        if (lower.contains("scroll down") || lower.contains("scroll reels") || lower.contains("নিচে স্ক্রল")) {
+            return PendingToolAction("scroll_screen", "Scroll Down", "Performs accessibility swipe down gesture", "down", requiresConfirmation = false)
+        }
+        if (lower.contains("scroll up") || lower.contains("উপরে স্ক্রল")) {
+            return PendingToolAction("scroll_screen", "Scroll Up", "Performs accessibility swipe up gesture", "up", requiresConfirmation = false)
         }
 
         // Open App
@@ -187,24 +350,36 @@ object CommandRouter {
         }
 
         // Notifications
-        if (lower.contains("read my notifications") || lower.contains("নোটিফিকেশন পড়ো") || lower.contains("নোটিফিকেশন দেখাও")) {
+        if (lower.contains("read my notifications") || lower.contains("নোটিফিকেশন পড়ো") || lower.contains("নোটিফিকেশন পড়ো") || lower.contains("নোটিফিকেশন দেখাও")) {
             return PendingToolAction(
                 toolId = "read_notifications",
                 title = "Read Recent Notifications",
-                description = "Summarizes authorized notifications saved by MAX AI",
+                description = "Summarizes and reads authorized notifications saved by MAX AI",
                 requiresConfirmation = false
             )
         }
 
-        // Smart home
-        if (lower.contains("bedroom light") || lower.contains("smart light") || lower.contains("লাইট বন্ধ") || lower.contains("লাইট চালু")) {
+        // Smart home (lights, fans, plugs)
+        if (lower.contains("bedroom light") || lower.contains("smart light") || lower.contains("লাইট বন্ধ") || lower.contains("লাইট চালু") ||
+            lower.contains("fan") || lower.contains("ফ্যান") || lower.contains("plug") || lower.contains("প্লাগ")
+        ) {
             val turnOff = lower.contains("off") || lower.contains("বন্ধ")
+            val entity = when {
+                lower.contains("fan") || lower.contains("ফ্যান") -> "fan.bedroom"
+                lower.contains("plug") || lower.contains("প্লাগ") -> "switch.smart_plug"
+                else -> "light.bedroom"
+            }
+            val label = when (entity) {
+                "fan.bedroom" -> "Fan"
+                "switch.smart_plug" -> "Smart Plug"
+                else -> "Light"
+            }
             return PendingToolAction(
                 toolId = "smart_home_toggle",
-                title = if (turnOff) "Turn Off Light" else "Turn On Light",
-                description = "Triggers configured Home Assistant automation",
+                title = if (turnOff) "Turn Off $label" else "Turn On $label",
+                description = "Triggers configured Home Assistant device ($entity)",
                 parameter = if (turnOff) "turn_off" else "turn_on",
-                secondaryParam = "light.bedroom",
+                secondaryParam = entity,
                 requiresConfirmation = true
             )
         }

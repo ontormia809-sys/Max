@@ -138,24 +138,24 @@ data class CoreModuleInfo(
 )
 
 val AllCoreModules: List<CoreModuleInfo> = listOf(
-    CoreModuleInfo(1, "calls_sms", "Calls & SMS", "কল ও এসএমএস", "Dialer, contacts & SMS compose", true, "Call Mom"),
-    CoreModuleInfo(2, "whatsapp", "WhatsApp", "হোয়াটসঅ্যাপ", "Open chats, compose & share", false, "WhatsApp Riya good morning"),
-    CoreModuleInfo(3, "music_video", "Music & Video", "মিউজিক ও ভিডিও", "YouTube, Spotify & media controls", false, "Play relaxing Bengali music"),
-    CoreModuleInfo(4, "phone_control", "Phone Control", "ফোন কন্ট্রোল", "Launch apps & accessibility", true, "Open Instagram"),
-    CoreModuleInfo(5, "screen_camera", "Screen & Camera", "স্ক্রিন ও ক্যামেরা", "Photo Picker, camera & vision Q&A", false, "Analyze an image"),
-    CoreModuleInfo(6, "alarms_reminders", "Alarms & Timers", "অ্যালার্ম ও রিমাইন্ডার", "Alarms, timers, reminders & calendar", true, "Set alarm for 7 AM"),
-    CoreModuleInfo(7, "notifications", "Notifications", "নোটিফিকেশন", "Summaries & voice readout", true, "Read my notifications"),
-    CoreModuleInfo(8, "files_docs", "Files & Docs", "ফাইল ও ডকুমেন্ট", "PDF, DOCX, TXT notes & sharing", true, "Create a PDF summary"),
-    CoreModuleInfo(9, "coding_web", "Coding & Web", "কোডিং ও ওয়েবসাইট", "HTML/CSS/JS drafts & preview", false, "Build a landing page"),
-    CoreModuleInfo(10, "knowledge_live", "Knowledge & Live", "জ্ঞান ও লাইভ তথ্য", "Weather, news, sports & Gemini", false, "Latest tech news"),
-    CoreModuleInfo(11, "location_maps", "Location & Maps", "লোকেশন ও ম্যাপস", "GPS, nearby places & navigation", false, "Navigate to the airport"),
-    CoreModuleInfo(12, "smart_home", "Smart Home", "স্মার্ট হোম", "Home Assistant lights & switches", false, "Turn off bedroom light"),
-    CoreModuleInfo(13, "memory", "Long-Term Memory", "দীর্ঘমেয়াদি মেমোরি", "User-approved local preferences", true, "Remember I prefer Bengali"),
-    CoreModuleInfo(14, "study_mode", "Study Mode", "স্টাডি মোড", "Math, science, quizzes & notes", false, "Explain Pythagoras theorem"),
-    CoreModuleInfo(15, "task_macros", "Task Macros", "টাস্ক ম্যাক্রো", "Reusable multi-step routines", true, "Run morning routine"),
-    CoreModuleInfo(16, "personas_voice", "Personas & Voice", "ব্যক্তিত্ব ও ভয়েস", "10 personas & ElevenLabs voice", true, "Switch to Calm Advisor"),
-    CoreModuleInfo(17, "system_settings", "System Settings", "সিস্টেম ও সেটিংস", "Flashlight, battery, Wi-Fi & BT", true, "Turn on flashlight"),
-    CoreModuleInfo(18, "content_image", "Content & Image", "কনটেন্ট ও ছবি", "Writing, editing & AI image studio", false, "Generate futuristic art")
+    CoreModuleInfo(1, "calls_sms", "Calls & SMS", "কল ও এসএমএস", "Place calls, send texts & manage contacts.", true, "Call Mom"),
+    CoreModuleInfo(2, "whatsapp", "WhatsApp", "হোয়াটসঅ্যাপ", "Messages, voice/video calls & photo share.", false, "WhatsApp Riya: good morning"),
+    CoreModuleInfo(3, "music_video", "Music & Video", "মিউজিক ও ভিডিও", "Spotify, YouTube & playback controls.", false, "Play some music"),
+    CoreModuleInfo(4, "phone_control", "Phone Control", "ফোন কন্ট্রোল", "Opens apps, taps, types, swipes & scrolls.", true, "Open Instagram & scroll reels"),
+    CoreModuleInfo(5, "screen_camera", "Screen & Camera", "স্ক্রিন ও ক্যামেরা", "Reads screen, camera preview & vision Q&A.", false, "What's on my screen?"),
+    CoreModuleInfo(6, "alarms_reminders", "Alarms & Reminders", "অ্যালার্ম ও রিমাইন্ডার", "Alarms, timers, calendar & spoken reminders.", true, "Remind me at 4:00 PM"),
+    CoreModuleInfo(7, "notifications", "Notifications", "নোটিফিকেশন", "Reads notifications from your apps out loud.", true, "Read my notifications"),
+    CoreModuleInfo(8, "files_docs", "Files & Docs", "ফাইল ও ডকুমেন্ট", "Word, Excel, PPT, PDF creation & sharing.", true, "Make a resume in Word"),
+    CoreModuleInfo(9, "coding_web", "Coding & Websites", "কোডিং ও ওয়েবসাইট", "Builds websites, exports HTML & GitHub guide.", false, "Build a website for my cafe"),
+    CoreModuleInfo(10, "knowledge_live", "Knowledge & Live Info", "জ্ঞান ও লাইভ তথ্য", "Web answers, weather, sports & stocks.", false, "What's today's news?"),
+    CoreModuleInfo(11, "location_maps", "Location & Maps", "লোকেশন ও ম্যাপস", "Navigation, nearby places & map search.", false, "Navigate to the airport"),
+    CoreModuleInfo(12, "smart_home", "Smart Home", "স্মার্ট হোম", "Control lights, fans & plugs by voice.", false, "Turn off bedroom light"),
+    CoreModuleInfo(13, "memory", "Memory", "দীর্ঘমেয়াদি মেমোরি", "Remembers preferences & facts long-term.", true, "Remember I like dark coffee"),
+    CoreModuleInfo(14, "study_mode", "Study Mode", "স্টাডি মোড", "Interactive whiteboard & AI tutor mode.", false, "Explain Pythagoras theorem"),
+    CoreModuleInfo(15, "task_macros", "Task Macros", "টাস্ক ম্যাক্রো", "Multi-step routines run with one tap.", true, "Run my morning routine"),
+    CoreModuleInfo(16, "personas_voice", "Personas & Voice", "ব্যক্তিত্ব ও ভয়েস", "Switch voices, persona or send to sleep.", true, "Use your other voice"),
+    CoreModuleInfo(17, "system_settings", "System & Settings", "সিস্টেম ও সেটিংস", "Torch, volume, brightness, silent & lock.", true, "Put the phone on silent"),
+    CoreModuleInfo(18, "content_image", "Content & Image Gen", "কনটেন্ট ও ছবি", "AI writing, editing & image creation.", false, "Generate a futuristic artwork")
 )
 
 data class PendingToolAction(
